@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>SIKESMAP + SIPETAKES | Database CSV Lokal</title>
+    <!-- Leaflet -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- Leaflet Routing -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+    <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+    <!-- PapaParse -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', 'Poppins', system-ui, sans-serif; }
+        body { height: 100vh; display: flex; flex-direction: column; overflow: hidden; background: #eef2f5; }
+        .premium-header { background: linear-gradient(105deg, #0b4f48 0%, #1a7b6b 100%); color: white; padding: 12px 24px; box-shadow: 0 6px 14px rgba(0,0,0,0.1); z-index: 20; flex-shrink: 0; }
+        .header-flex { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+        .title h1 { font-size: 1.5rem; display: flex; align-items: center; gap: 10px; }
+        .title p { font-size: 0.75rem; opacity: 0.9; }
+        .btn-locate { background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.5); border-radius: 60px; padding: 8px 20px; font-weight: bold; cursor: pointer; transition: 0.2s; color: white; }
+        .btn-locate:hover { background: #ffcd7e; color: #174e43; transform: scale(1.02); }
+        .dashboard { display: flex; flex: 1; overflow: hidden; gap: 12px; padding: 12px 16px 16px; min-height: 0; }
+        .map-container { flex: 3; border-radius: 28px; overflow: hidden; box-shadow: 0 12px 25px rgba(0,0,0,0.15); border: 2px solid white; position: relative; background: #000; }
+        #map { height: 100%; width: 100%; }
+        .side-panel { flex: 1.2; background: rgba(255, 255, 255, 0.97); backdrop-filter: blur(2px); border-radius: 28px; box-shadow: 0 12px 24px rgba(0,0,0,0.1); display: flex; flex-direction: column; overflow: hidden; border: 1px solid #d4e2dc; }
+        .tab-bar { display: flex; background: #f4fbf8; gap: 8px; padding: 10px 14px 0 14px; border-bottom: 2px solid #cce3db; flex-shrink: 0; }
+        .tab-btn { flex: 1; background: transparent; border: none; padding: 10px 0; font-weight: 700; border-radius: 40px 40px 0 0; cursor: pointer; color: #2a6b5e; transition: 0.2s; }
+        .tab-btn.active { background: white; color: #1f8a76; border-bottom: 3px solid #1f8a76; }
+        .tab-content { flex: 1; overflow-y: auto; padding: 0; scrollbar-width: thin; }
+        .tab-pane { display: none; padding: 18px; }
+        .tab-pane.active { display: block; animation: fade 0.2s ease; }
+        @keyframes fade { from { opacity:0; transform:translateY(5px);} to { opacity:1;} }
+        .card-stat { background: #fefef9; border-radius: 20px; padding: 14px; margin-bottom: 18px; border-left: 5px solid #289f8a; box-shadow: 0 2px 8px rgba(0,0,0,0.03); }
+        .card-title { font-weight: 800; color: #1b5e52; margin-bottom: 12px; display: flex; gap: 8px; align-items: center; border-bottom: 1px solid #d9efe8; padding-bottom: 5px; }
+        .desa-list { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; padding-right: 4px; }
+        .desa-item { background: white; border-radius: 60px; padding: 8px 14px; display: flex; justify-content: space-between; border: 1px solid #deece7; font-size: 0.85rem; cursor: pointer; transition: all 0.1s; }
+        .desa-item:hover { background: #e6f4f0; transform: scale(1.01); border-color: #289f8a; }
+        .badge { background: #289f8a; color: white; border-radius: 40px; padding: 2px 12px; font-weight: bold; }
+        .distance-badge { background: #eef2f0; border-radius: 40px; padding: 4px 10px; font-family: monospace; font-size: 0.75rem; }
+        .routing-box { background: #e1f3ef; border-radius: 24px; padding: 12px; margin-bottom: 16px; }
+        .select-faskes { width: 100%; padding: 10px; border-radius: 60px; border: 1px solid #bdd9d1; margin: 8px 0; font-weight: 500; }
+        .btn-route { background: #1f8a76; color: white; border: none; width: 100%; padding: 10px; border-radius: 60px; font-weight: bold; cursor: pointer; transition: 0.2s; }
+        .btn-route:hover { background: #0e6c5b; transform: scale(0.98); }
+        .info-drag { font-size: 11px; background: #fef3c7; border-radius: 20px; padding: 6px 10px; margin-top: 8px; text-align: center; color: #9b6f0b; }
+        .legend-control { position: absolute; bottom: 20px; left: 20px; z-index: 1000; background: rgba(0,0,0,0.8); backdrop-filter: blur(8px); border-radius: 24px; padding: 10px 14px; color: white; font-size: 12px; font-weight: 500; max-width: 250px; transition: 0.2s; cursor: grab; box-shadow: 0 4px 12px rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.2); }
+        .legend-control:active { cursor: grabbing; }
+        .legend-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-weight: bold; cursor: pointer; }
+        .legend-content { display: block; }
+        .legend-content.collapsed { display: none; }
+        footer { font-size: 9px; text-align: center; padding: 5px; background: white; color: #527a6f; flex-shrink: 0; }
+        .layer-control-custom { position: absolute; top: 20px; right: 20px; z-index: 1000; background: rgba(0,0,0,0.7); backdrop-filter: blur(8px); border-radius: 32px; padding: 5px 10px; display: flex; gap: 8px; color: white; font-size: 12px; }
+        .layer-control-custom button { background: #1f8a76; border: none; padding: 6px 12px; border-radius: 40px; color: white; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        .layer-control-custom button:hover { background: #ffcd7e; color: #174e43; }
+        .clickable { cursor: pointer; transition: 0.1s; }
+        .clickable:hover { background: #d9f0ea !important; }
+        @media (max-width: 780px) { .dashboard { flex-direction: column; } .map-container { flex: 2; min-height: 280px; } .layer-control-custom { top: 10px; right: 10px; } }
+        .error-box { background: #f8d7da; color: #721c24; padding: 10px; border-radius: 12px; margin-bottom: 15px; font-size: 12px; border-left: 4px solid #f5c6cb; }
+    </style>
+</head>
+<body>
+
+<div class="premium-header">
+    <div class="header-flex">
+        <div class="title">
+            <h1><i class="fas fa-map-marked-alt"></i> SIKESMAP + SIPETAKES</h1>
+            <p><i class="fas fa-file-csv"></i> Database CSV Lokal: Database.csv</p>
+        </div>
+        <button id="liveLocateBtn" class="btn-locate"><i class="fas fa-satellite-dish"></i> Deteksi Lokasi Saya</button>
+    </div>
+</div>
+
+<div class="dashboard">
+    <div class="map-container">
+        <div id="map"></div>
+        <div class="layer-control-custom">
+            <button id="btnSatellite">🛰️ Satelit</button>
+            <button id="btnStreet">🗺️ Standar</button>
+            <button id="btnDark">🌙 Gelap</button>
+        </div>
+        <div id="movableLegend" class="legend-control">
+            <div class="legend-header" id="legendToggle">
+                <span><i class="fas fa-layer-group"></i> LEGEND</span>
+                <i id="toggleIcon" class="fas fa-chevron-up"></i>
+            </div>
+            <div id="legendContent" class="legend-content">
+                <i class="fas fa-circle" style="color:#e76f51;"></i> Puskesmas<br>
+                <i class="fas fa-square" style="color:#f4a261;"></i> Pustu<br>
+                <i class="fas fa-plus-circle" style="color:#2a9d8f;"></i> Klinik<br>
+                <i class="fas fa-stethoscope" style="color:#2c7da0;"></i> Praktik Dokter<br>
+                <i class="fas fa-female" style="color:#bc6c25;"></i> Praktik Bidan<br>
+                <i class="fas fa-prescription-bottle" style="color:#9b59b6;"></i> Apotek<br>
+                <i class="fas fa-road" style="color:#f5a623;"></i> Jalan<br>
+                <i class="fas fa-user-check" style="color:#ffb703;"></i> Pin Anda<br>
+                <i class="fas fa-route" style="color:#3498db;"></i> Rute
+            </div>
+        </div>
+    </div>
+
+    <div class="side-panel">
+        <div class="tab-bar">
+            <button class="tab-btn active" data-tab="sikesmap">SIKESMAP</button>
+            <button class="tab-btn" data-tab="sipetakes">SIPETAKES</button>
+        </div>
+        <div class="tab-content">
+            <div id="sikesmap" class="tab-pane active">
+                <div class="card-stat">
+                    <div class="card-title"><i class="fas fa-hospital-user"></i> Persebaran Faskes</div>
+                    <p>Total faskes: <strong id="totalFaskes">0</strong></p>
+                    <div id="perDesaStats"></div>
+                </div>
+                <div class="card-stat">
+                    <div class="card-title"><i class="fas fa-trophy"></i> Terbanyak & Tersedikit</div>
+                    <div id="topBottomDesa"></div>
+                </div>
+                <div class="card-stat">
+                    <div class="card-title"><i class="fas fa-users"></i> Jumlah Penduduk per Desa</div>
+                    <div id="pendudukList"></div>
+                </div>
+            </div>
+            <div id="sipetakes" class="tab-pane">
+                <div class="routing-box">
+                    <div class="card-title"><i class="fas fa-directions"></i> Petunjuk Arah</div>
+                    <select id="destinationSelect" class="select-faskes"></select>
+                    <button id="routeFromUserBtn" class="btn-route"><i class="fas fa-route"></i> Navigasi dari Pin Saya</button>
+                    <div id="routingStatus" style="font-size: 12px; margin-top: 10px;"></div>
+                    <div class="info-drag">Geser pin ungu untuk koreksi lokasi.</div>
+                </div>
+                <div class="card-stat">
+                    <div class="card-title"><i class="fas fa-route"></i> Jarak Desa ke Faskes Terdekat</div>
+                    <div id="distanceTable"></div>
+                </div>
+                <div class="card-stat">
+                    <div class="card-title"><i class="fas fa-check-circle"></i> Desa Mudah Dijangkau (≤2 km)</div>
+                    <div id="easyAccessVillages"></div>
+                </div>
+                <div class="card-stat">
+                    <div class="card-title"><i class="fas fa-exclamation-triangle"></i> Desa Sulit Dijangkau (>3.5 km)</div>
+                    <div id="hardAccessVillages"></div>
+                </div>
+            </div>
+        </div>
+        <footer>Data dari Database.csv (folder sama dengan index.html) | Refresh jika data berubah</footer>
+    </div>
+</div>
+
+<script>
+    let facilities = [];
+    let routingControl = null;
+    let userMarker = null;
+    let currentUserPos = null;
+    let map;
+
+    // Data penduduk dan center desa (tetap hardcoded karena tidak di CSV)
+    const villagesData = {
+        "Balenrejo": { penduduk: 4820, center: [-7.1920,111.9585] },
+        "Prambatan": { penduduk: 3750, center: [-7.1713385,111.9491164] },
+        "Kenep": { penduduk: 2980, center: [-7.22972,111.96944] },
+        "Bulaklo": { penduduk: 3150, center: [-7.2195743,111.9795222] },
+        "Kemamang": { penduduk: 2630, center: [-7.2107801,111.9572242] },
+        "Sobontoro": { penduduk: 4210, center: [-7.1953639,111.9490065] },
+        "Penganten": { penduduk: 3440, center: [-7.2280347,111.988889] },
+        "Mayangkawis": { penduduk: 2870, center: [-7.2242876,111.9569871] },
+        "Kapas": { penduduk: 5110, center: [-7.1982709,111.9335855] },
+        "Bakalan": { penduduk: 3980, center: [-7.2140,111.8970] },
+        "Sembung": { penduduk: 3620, center: [-7.1885,111.9105] },
+        "Tapelan": { penduduk: 2730, center: [-7.2212,111.8982] },
+        "Wonokromo": { penduduk: 4560, center: [-7.2255,111.9083] },
+        "Mojodeso": { penduduk: 3120, center: [-7.2170,111.9260] },
+        "Klampok": { penduduk: 2850, center: [-7.2080,111.9050] },
+        "Tanjungharjo": { penduduk: 4250, center: [-7.2006984,111.9074784] },
+        "Kalianyar": { penduduk: 3580, center: [-7.1791677,111.8964702] },
+        "Tikusan": { penduduk: 2950, center: [-7.1757112,111.9048906] },
+        "Ngampel": { penduduk: 3400, center: [-7.1557622,111.9089642] },
+        "Kedaton": { penduduk: 3780, center: [-7.2053327,111.9242521] }
+    };
+
+    function haversine(lat1, lon1, lat2, lon2) {
+        const R = 6371;
+        const dLat = (lat2 - lat1) * Math.PI / 180;
+        const dLon = (lon2 - lon1) * Math.PI / 180;
+        const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    }
+
+    // ======================== LOAD CSV LOKAL ========================
+    function loadDataFromCSV() {
+        const csvFile = "Database.csv";
+        const statusDiv = document.getElementById("routingStatus");
+        statusDiv.innerHTML = '<i class="fas fa-spinner fa-pulse"></i> Membaca Database.csv ...';
+        
+        Papa.parse(csvFile, {
+            download: true,
+            header: true,
+            dynamicTyping: true,
+            skipEmptyLines: true,
+            complete: function(results) {
+                console.log("Hasil parse CSV:", results);
+                if (results.errors && results.errors.length > 0) {
+                    console.error("Error parsing CSV:", results.errors);
+                    statusDiv.innerHTML = "❌ Error parsing CSV. Lihat console (F12) untuk detail.";
+                    return;
+                }
+                if (!results.data || results.data.length === 0) {
+                    statusDiv.innerHTML = "⚠️ File Database.csv kosong atau tidak ditemukan.";
+                    return;
+                }
+                // Konversi data
+                const rawData = results.data;
+                facilities = [];
+                for (let row of rawData) {
+                    // Lewati baris yang tidak memiliki nama atau koordinat
+                    if (!row.nama && !row.name) continue;
+                    const name = row.nama || row.name || row.Nama;
+                    const type = row.type || row.jenis || row.Type;
+                    let lat = parseFloat(row.lat || row.Latitude);
+                    let lng = parseFloat(row.lng || row.Longitude);
+                    const desa = row.desa || row.Desa;
+                    const kec = row.kecamatan || row.Kecamatan;
+                    if (isNaN(lat) || isNaN(lng)) {
+                        console.warn("Koordinat tidak valid untuk:", name, row);
+                        continue;
+                    }
+                    facilities.push({ name, type, lat, lng, desa, kecamatan: kec });
+                }
+                console.log(`Berhasil memuat ${facilities.length} fasilitas.`);
+                if (facilities.length === 0) {
+                    statusDiv.innerHTML = "⚠️ Tidak ada data valid di Database.csv. Periksa format kolom (nama,type,lat,lng,desa,kecamatan).";
+                } else {
+                    statusDiv.innerHTML = `✅ Data berhasil dimuat: ${facilities.length} fasilitas.`;
+                    if (window.facilityMarkers) map.removeLayer(window.facilityMarkers);
+                    addMarkersToMap();
+                    updateAllStats();
+                }
+            },
+            error: function(err) {
+                console.error("Gagal mengakses file:", err);
+                document.getElementById("routingStatus").innerHTML = "❌ Gagal membaca Database.csv. Pastikan file ada di folder yang sama dengan index.html dan nama file tepat (huruf besar/kecil).";
+            }
+        });
+    }
+
+    // ======================== MARKER & MAP ========================
+    function getIcon(type) {
+        const icons = {
+            "Puskesmas": '<i class="fas fa-hospital" style="color:#e76f51; font-size:22px; text-shadow:0 0 2px black;"></i>',
+            "Pustu": '<i class="fas fa-square" style="color:#f4a261; font-size:18px; text-shadow:0 0 2px black;"></i>',
+            "Klinik": '<i class="fas fa-plus-circle" style="color:#2a9d8f; font-size:20px; text-shadow:0 0 2px black;"></i>',
+            "Praktik dokter": '<i class="fas fa-stethoscope" style="color:#2c7da0; font-size:20px; text-shadow:0 0 2px black;"></i>',
+            "Praktik bidan": '<i class="fas fa-female" style="color:#bc6c25; font-size:20px; text-shadow:0 0 2px black;"></i>',
+            "Apotek": '<i class="fas fa-prescription-bottle" style="color:#9b59b6; font-size:18px; text-shadow:0 0 2px black;"></i>'
+        };
+        const html = icons[type] || '<i class="fas fa-map-marker-alt"></i>';
+        return L.divIcon({ html: html, iconSize: [26,26], className: 'custom-marker' });
+    }
+
+    function addMarkersToMap() {
+        window.facilityMarkers = L.layerGroup();
+        facilities.forEach(f => {
+            const marker = L.marker([f.lat, f.lng], { icon: getIcon(f.type) });
+            marker.bindPopup(`<b>${f.name}</b><br>${f.type}<br>Desa: ${f.desa}<br><button class="route-from-here" data-lat="${f.lat}" data-lng="${f.lng}" data-name="${f.name}" style="background:#1f8a76;border:none;padding:4px 10px;border-radius:30px;color:white;margin-top:5px;cursor:pointer;"><i class="fas fa-route"></i> Rute dari pin saya</button>`);
+            window.facilityMarkers.addLayer(marker);
+        });
+        window.facilityMarkers.addTo(map);
+        
+        const select = document.getElementById("destinationSelect");
+        if (select) {
+            select.innerHTML = "";
+            facilities.forEach(f => {
+                const option = document.createElement("option");
+                option.value = `${f.lat}|${f.lng}|${f.name}`;
+                option.textContent = `${f.name} (${f.type} - ${f.desa})`;
+                select.appendChild(option);
+            });
+        }
+    }
+
+    function updateAllStats() {
+        updateSIKESMAP();
+        updateSIPETAKESStatic();
+        attachClickEvents();
+    }
+
+    function updateSIKESMAP() {
+        const counts = {};
+        facilities.forEach(f => counts[f.desa] = (counts[f.desa] || 0) + 1);
+        document.getElementById("totalFaskes").innerText = facilities.length;
+        
+        let perDesa = '<div class="desa-list">';
+        for (const [desa, cnt] of Object.entries(counts).sort((a,b)=>b[1]-a[1])) {
+            const center = villagesData[desa]?.center;
+            const clickAttr = center ? `data-lat="${center[0]}" data-lng="${center[1]}" data-name="${desa}"` : '';
+            perDesa += `<div class="desa-item clickable" ${clickAttr}><span>${desa}</span><span class="badge">${cnt} faskes</span></div>`;
+        }
+        perDesa += '</div>';
+        document.getElementById("perDesaStats").innerHTML = perDesa;
+        
+        const sorted = Object.entries(counts).sort((a,b)=>b[1]-a[1]);
+        const max = sorted[0], min = sorted[sorted.length-1];
+        document.getElementById("topBottomDesa").innerHTML = `<div><i class="fas fa-arrow-up"></i> <strong>${max?.[0] || '-'}</strong> (${max?.[1] || 0})</div><div><i class="fas fa-arrow-down"></i> <strong>${min?.[0] || '-'}</strong> (${min?.[1] || 0})</div>`;
+        
+        let pendudukHtml = '<div class="desa-list">';
+        for (const [desa, data] of Object.entries(villagesData)) {
+            const center = data.center;
+            pendudukHtml += `<div class="desa-item clickable" data-lat="${center[0]}" data-lng="${center[1]}" data-name="${desa}"><span>${desa}</span><span>${data.penduduk.toLocaleString()} jiwa</span></div>`;
+        }
+        pendudukHtml += '</div>';
+        document.getElementById("pendudukList").innerHTML = pendudukHtml;
+    }
+
+    function updateSIPETAKESStatic() {
+        const distances = [];
+        for (const [desa, info] of Object.entries(villagesData)) {
+            const [dlat, dlng] = info.center;
+            let minJ = Infinity;
+            facilities.forEach(f => { const d = haversine(dlat, dlng, f.lat, f.lng); if(d<minJ) minJ=d; });
+            distances.push({ desa, jarak: minJ, center: info.center });
+        }
+        distances.sort((a,b)=>a.jarak-b.jarak);
+        let table = '<div class="desa-list">';
+        distances.forEach(d => {
+            table += `<div class="desa-item clickable" data-lat="${d.center[0]}" data-lng="${d.center[1]}" data-name="${d.desa}"><span>${d.desa}</span><span class="distance-badge">${d.jarak.toFixed(2)} km</span></div>`;
+        });
+        table += '</div>';
+        document.getElementById("distanceTable").innerHTML = table;
+        
+        const mudah = distances.filter(d=> d.jarak <= 2);
+        const sulit = distances.filter(d=> d.jarak > 3.5);
+        document.getElementById("easyAccessVillages").innerHTML = mudah.length ? mudah.map(d=>`<div class="desa-item clickable" data-lat="${d.center[0]}" data-lng="${d.center[1]}" data-name="${d.desa}"><span><i class="fas fa-check-circle"></i> ${d.desa}</span><span>${d.jarak.toFixed(2)} km</span></div>`).join('') : '<em>-</em>';
+        document.getElementById("hardAccessVillages").innerHTML = sulit.length ? sulit.map(d=>`<div class="desa-item clickable" data-lat="${d.center[0]}" data-lng="${d.center[1]}" data-name="${d.desa}"><span><i class="fas fa-mountain"></i> ${d.desa}</span><span>${d.jarak.toFixed(2)} km</span></div>`).join('') : '<em>Semua desa relatif terjangkau</em>';
+    }
+
+    function attachClickEvents() {
+        document.querySelectorAll('.clickable').forEach(el => {
+            el.removeEventListener('click', handleItemClick);
+            el.addEventListener('click', handleItemClick);
+        });
+    }
+    
+    function handleItemClick(e) {
+        const target = e.currentTarget;
+        const lat = parseFloat(target.getAttribute('data-lat'));
+        const lng = parseFloat(target.getAttribute('data-lng'));
+        const name = target.getAttribute('data-name') || '';
+        if (!isNaN(lat) && !isNaN(lng)) {
+            map.setView([lat, lng], 14);
+            L.popup().setLatLng([lat, lng]).setContent(`📍 <b>${name}</b>`).openOn(map);
+        }
+    }
+
+    // ======================== GEOLOKASI ========================
+    function updateByUserPosition(lat, lng) {
+        currentUserPos = { lat, lng };
+        if (facilities.length) {
+            const nearest = facilities.map(f => ({ ...f, dist: haversine(lat, lng, f.lat, f.lng) })).sort((a,b)=>a.dist-b.dist);
+            document.getElementById("routingStatus").innerHTML = `📍 Pin Anda: ${lat.toFixed(5)}, ${lng.toFixed(5)}<br>🏥 Terdekat: ${nearest[0].name} (${nearest[0].dist.toFixed(2)} km)`;
+        }
+        if (routingControl) { map.removeControl(routingControl); routingControl = null; }
+    }
+    
+    function createDraggableUserMarker(lat, lng) {
+        if (userMarker) map.removeLayer(userMarker);
+        const customIcon = L.divIcon({ html: '<i class="fas fa-user-check" style="font-size:32px; color:#ffb703; text-shadow:0 0 4px black;"></i>', iconSize: [32,32], className: 'user-drag-marker' });
+        userMarker = L.marker([lat, lng], { icon: customIcon, draggable: true, autoPan: true }).addTo(map);
+        userMarker.bindPopup("📍 Geser untuk koreksi").openPopup();
+        userMarker.on('dragend', e => {
+            const newPos = e.target.getLatLng();
+            updateByUserPosition(newPos.lat, newPos.lng);
+            if (routingControl) { map.removeControl(routingControl); routingControl = null; }
+        });
+        updateByUserPosition(lat, lng);
+        map.setView([lat, lng], 14);
+    }
+    
+    function autoLocate() {
+        if (!navigator.geolocation) {
+            alert("Browser tidak support geolokasi.");
+            createDraggableUserMarker(-7.205, 111.93);
+            return;
+        }
+        document.getElementById("routingStatus").innerHTML = "<i class='fas fa-spinner fa-pulse'></i> Mendeteksi lokasi...";
+        navigator.geolocation.getCurrentPosition(
+            pos => createDraggableUserMarker(pos.coords.latitude, pos.coords.longitude),
+            err => {
+                document.getElementById("routingStatus").innerHTML = "❌ Gagal akses lokasi. Geser pin manual.";
+                createDraggableUserMarker(-7.205, 111.93);
+            },
+            { enableHighAccuracy: true, timeout: 10000 }
+        );
+    }
+    
+    function buildRouteToDestination(destLat, destLng, destName) {
+        if (!currentUserPos) { alert("Tentukan lokasi dulu."); return; }
+        if (routingControl) map.removeControl(routingControl);
+        routingControl = L.Routing.control({
+            waypoints: [L.latLng(currentUserPos.lat, currentUserPos.lng), L.latLng(destLat, destLng)],
+            routeWhileDragging: false,
+            lineOptions: { styles: [{ color: '#3498db', weight: 6 }] },
+            router: L.Routing.osrmv1({ serviceUrl: 'https://router.project-osrm.org/route/v1/' })
+        }).addTo(map);
+        routingControl.on('routesfound', e => {
+            const km = e.routes[0].summary.totalDistance / 1000;
+            document.getElementById("routingStatus").innerHTML = `🚗 Rute ke ${destName} : ${km.toFixed(2)} km.`;
+        });
+    }
+
+    // ======================== MAP INIT ========================
+    function initMap() {
+        map = L.map('map').setView([-7.205, 111.93], 12.2);
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Esri' }).addTo(map);
+        let currentLayer = 'satellite';
+        document.getElementById("btnSatellite").onclick = () => { map.eachLayer(l => { if (l._url && l._url.includes('arcgisonline')) return; if (l._url) map.removeLayer(l); }); L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Esri' }).addTo(map); };
+        document.getElementById("btnStreet").onclick = () => { map.eachLayer(l => { if (l._url) map.removeLayer(l); }); L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { attribution: 'CartoDB' }).addTo(map); };
+        document.getElementById("btnDark").onclick = () => { map.eachLayer(l => { if (l._url) map.removeLayer(l); }); L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { attribution: 'CartoDB' }).addTo(map); };
+        // Batas desa (opsional) dan jalan tetap dipertahankan
+        function buildVillageBoundaries() {
+            const features = [];
+            for (const [name, info] of Object.entries(villagesData)) {
+                const [lat, lng] = info.center;
+                const delta = 0.017;
+                const polygon = [[lat-delta, lng-delta*0.9], [lat-delta, lng+delta*0.9], [lat+delta, lng+delta*0.9], [lat+delta, lng-delta*0.9], [lat-delta, lng-delta*0.9]];
+                features.push({ type: "Feature", properties: { name }, geometry: { type: "Polygon", coordinates: [polygon] } });
+            }
+            return { type: "FeatureCollection", features };
+        }
+        L.geoJSON(buildVillageBoundaries(), { style: { color: "#ffffff", weight: 1, fillOpacity: 0.05, dashArray: "5,5" } }).addTo(map);
+        const roadCoords = [[[111.905,-7.203],[111.94,-7.197],[111.96,-7.1904]],[[111.897,-7.214],[111.92,-7.204],[111.949,-7.1953]],[[111.968,-7.229],[111.954,-7.185]]];
+        roadCoords.forEach(r => L.polyline(r, { color: "#f5a623", weight: 2.5 }).addTo(map));
+    }
+
+    function initEventListeners() {
+        document.getElementById("liveLocateBtn").addEventListener("click", autoLocate);
+        document.getElementById("routeFromUserBtn").addEventListener("click", () => {
+            const sel = document.getElementById("destinationSelect");
+            if (!sel.value) return;
+            const [lat, lng, name] = sel.value.split("|");
+            if (currentUserPos) buildRouteToDestination(parseFloat(lat), parseFloat(lng), name);
+            else alert("Deteksi lokasi dulu.");
+        });
+        document.addEventListener('click', e => {
+            if (e.target.classList.contains('route-from-here')) {
+                const lat = parseFloat(e.target.dataset.lat), lng = parseFloat(e.target.dataset.lng), name = e.target.dataset.name;
+                if (currentUserPos) buildRouteToDestination(lat, lng, name);
+                else alert("Siapkan posisi pin.");
+            }
+        });
+    }
+
+    function initLegend() {
+        const legend = document.getElementById("movableLegend");
+        let dragging = false, offsetX, offsetY;
+        legend.addEventListener('mousedown', e => {
+            if (e.target.closest('#legendToggle')) return;
+            dragging = true;
+            offsetX = e.clientX - legend.offsetLeft;
+            offsetY = e.clientY - legend.offsetTop;
+            legend.style.cursor = 'grabbing';
+            e.preventDefault();
+        });
+        window.addEventListener('mousemove', e => {
+            if (!dragging) return;
+            let left = e.clientX - offsetX, top = e.clientY - offsetY;
+            left = Math.min(window.innerWidth - legend.offsetWidth - 10, Math.max(10, left));
+            top = Math.min(window.innerHeight - legend.offsetHeight - 50, Math.max(10, top));
+            legend.style.left = left + 'px';
+            legend.style.bottom = 'auto';
+            legend.style.top = top + 'px';
+        });
+        window.addEventListener('mouseup', () => { dragging = false; legend.style.cursor = 'grab'; });
+        document.getElementById("legendToggle").addEventListener('click', e => {
+            e.stopPropagation();
+            const content = document.getElementById("legendContent");
+            const icon = document.getElementById("toggleIcon");
+            content.classList.toggle("collapsed");
+            icon.classList.toggle("fa-chevron-up");
+            icon.classList.toggle("fa-chevron-down");
+        });
+        legend.style.cursor = 'grab';
+    }
+
+    initMap();
+    initLegend();
+    initEventListeners();
+    loadDataFromCSV();
+    autoLocate();
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+            document.getElementById(btn.dataset.tab).classList.add('active');
+        });
+    });
+</script>
+</body>
+</html>
